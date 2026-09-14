@@ -115,6 +115,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install "flet[cli]==${FLET_VERSION}" pyyaml certifi
           flet --version
+      # flet build installiert das passende Flutter-SDK selbst (--yes beantwortet die
+      # Rückfrage); der Cache spart bei späteren Releases den Download.
+      - name: "💾 Flutter-SDK-Cache (von flet installiert)"
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/flutter
+            ~/.flet
+            ~/.pub-cache
+          key: flet-${{ env.FLET_VERSION }}-${{ runner.os }}
       - name: "🔐 Keystore (nur wenn Secrets gesetzt)"
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -127,7 +137,7 @@ jobs:
         if: env.KEYSTORE_PATH == ''
         run: |
           echo "::notice::Keine Keystore-Secrets gesetzt – APK wird mit Debug-Key signiert."
-          flet build apk --verbose
+          flet build apk --verbose --yes
       - name: "⚙ flet build apk (signiert)"
         if: env.KEYSTORE_PATH != ''
         env:
@@ -135,7 +145,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          flet build apk --verbose \
+          flet build apk --verbose --yes \
             --android-signing-key-store "$KEYSTORE_PATH" \
             --android-signing-key-store-password "$ANDROID_KEYSTORE_PASSWORD" \
             --android-signing-key-alias "$ANDROID_KEY_ALIAS" \
