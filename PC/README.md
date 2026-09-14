@@ -14,7 +14,7 @@ The interface combines a structured YAML lexicon, four extensible Markdown dicti
 - **Seven language packs.** `assets/goauld_expansion_v1.yaml` … `v7.yaml` (about 730 additional terms, e.g. *Welt → Ta'djer*, *Problem → Kesen*) are loaded automatically on top of the base lexicon and the overrides — **~10,000 flat entries** instead of ~10,000. New packs only need to be dropped into `assets/`.
 - **All data in `assets/`.** YAML lexicon, overrides, root registry, grammar and the four Markdown dictionaries moved from the repo root into `assets/`; the EXE embeds this folder and an `assets/` folder next to the EXE takes precedence.
 - **Language choice is respected.** With 🇬🇧 EN selected, ambiguous sentences such as *I can see* are no longer read as German (*See* = lake).
-- **GUI fix:** switching to the BRIEFING/DEBRIEF tab crashed with current customtkinter versions (tab names had drifted apart).
+- **GUI fixes for customtkinter 6:** switching to the BRIEFING/DEBRIEF tab crashed (tab names had drifted apart) and the scanline overlay covered the whole window (canvas is now placed behind all widgets).
 - **Simpler EXE build:** `pyinstaller goauld_translator.spec`. Official builds are published by GitHub Actions for every `vX.Y.Z` tag together with the Android APK.
 
 ---

@@ -920,6 +920,12 @@ class GoauldApp:
         self._scanline_canvas.place(x=0, y=0,
                                     width=max(width, 800),
                                     height=max(height, 550))
+        # Der Canvas ist opak und wird als letztes platziert – er MUSS hinter alle
+        # anderen Widgets gelegt werden, sonst verdeckt er die komplette GUI
+        # (ab customtkinter 6.0 heben sich die Widgets nicht mehr selbst an).
+        # Achtung: Canvas.lower() ist die Item-Methode (tag_lower) – für die
+        # Widget-Stapelung muss tk.Misc.lower verwendet werden.
+        tk.Misc.lower(self._scanline_canvas)
 
         # Zeichne horizontale Linien (alle 3px) — Tkinter-freundlich
         scanline_color = "#101820"  # Dunkles Panel-Farbe für subtile Scanlines
