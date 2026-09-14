@@ -1,0 +1,90 @@
+[project]
+name = "goauld-translator-mobile"
+version = "0.3.0"
+description = "Goa'uld Linguistic Interface — Mobile Edition"
+readme = "README.md"
+requires-python = ">=3.13"
+authors = [
+    {name = "Basti"}
+]
+dependencies = [
+    # Muss zur Flet-CLI/Flutter-Template-Version passen, sonst drohen
+    # Python-/Flutter-Protokoll-Mismatches im APK.
+    "flet==0.85.3",
+    # Flet/serious_python bootstraps Android with certifi; keep it explicit so
+    # arm64 site-packages always contain the CA bundle module.
+    "certifi>=2024.8.30",
+    "pyyaml==6.0.2"
+]
+
+[tool.flet]
+org = "de.basti.goauld"
+bundle_id = "de.basti.goauld"
+# Sichtbarer App-Name auf Home-Screen
+product = "Goa'uld Translator"
+company = "SGC Xenolinguistics"
+copyright = "Copyright (c) 2026"
+
+[tool.flet.app]
+# Flet erwartet einen Modul-Dateistamm im App-Root, keine dotted module path.
+# main.py startet app.main:main und vermeidet die Namenskollision app.py vs. app/.
+path = "."
+module = "main"
+# serious_python wertet .flet-ignore nicht aus; ohne diese Excludes landen .venv,
+# .git, IDE-Dateien und Tests im app.zip und verzögern/gefährden den Android-Start.
+# WICHTIG: .home ist ein geleakter Flutter/Android-SDK-Cache (entstanden durch einen
+# Build mit HOME=<projekt>/.home). Ohne dieses Exclude landen ~2.9 GB SDK im app.zip.
+exclude = [
+    ".git",
+    ".github",
+    ".idea",
+    ".venv",
+    ".flet",
+    ".home",
+    ".home/*",
+    ".home\\*",
+    ".home/**/*",
+    ".home\\**\\*",
+    "build",
+    ".flet-ignore",
+    "__pycache__",
+    "app/__pycache__",
+    "app\\__pycache__",
+    "app/__pycache__/*",
+    "app\\__pycache__\\*",
+    "goauld_engine/__pycache__",
+    "goauld_engine\\__pycache__",
+    "goauld_engine/__pycache__/*",
+    "goauld_engine\\__pycache__\\*",
+    "**/__pycache__",
+    "**/__pycache__/*",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".ruff_cache",
+    "tests",
+    "dist",
+    "*.egg-info",
+    "*.log",
+    "build_log.txt",
+    "build_apk.bat",
+    "cleanup.ps1",
+    "gettree.ps1",
+    "BUILD_APK.md",
+    "LANGUAGE_GUIDE_DE.md",
+    "LANGUAGE_GUIDE_EN.md",
+    "README.md",
+    "pyproject.toml",
+    "assets/android-licenses",
+    "assets\\android-licenses",
+    "assets/android-licenses/*",
+    "assets\\android-licenses\\*"
+]
+
+[tool.flet.android]
+adaptive_icon_background = "#0a1628"
+
+[tool.flet.assets]
+src = "assets"
+
+[tool.setuptools]
+packages = ["app", "goauld_engine"]
