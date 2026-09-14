@@ -1,0 +1,223 @@
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║   STARGATE — GOA'ULD LINGUISTIC INTERFACE  ·  Release            ║
+# ╚══════════════════════════════════════════════════════════════════╝
+#
+#   Auslöser: Tag-Push  v1.1.0  (muss zur Datei VERSION passen)
+#     verify         – Konsistenz + Tag == VERSION
+#     build-windows  – PyInstaller-EXE (PC/)
+#     build-android  – Flet-APK (Android/)
+#     release        – GitHub-Release mit Download-Tabelle für beide Plattformen
+#
+#   Ablauf für ein neues Release:
+#     python tools/bump_version.py 1.2.0 && python tools/sync_shared.py
+#     git commit -am "v1.2.0 …" && git push
+#     git tag v1.2.0 && git push origin v1.2.0
+#
+#   Optional signierte APK: Repo → Settings → Secrets → Actions
+#     ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+
+name: Release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:   # baut nur die Artefakte (kein Release ohne Tag)
+
+permissions:
+  contents: write
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  PYTHONUTF8: "1"
+  FLET_VERSION: "0.85.3"
+
+jobs:
+  # ───────────────────────────────────────────────────────────────────────────
+  verify:
+    name: "🔁 Konsistenz & Version"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python tools/sync_shared.py --check
+      - name: "Version bestimmen"
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            python tools/check_version.py --tag "${GITHUB_REF_NAME}"
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            python tools/check_version.py
+            echo "version=$(tr -d '[:space:]' < VERSION)-dev.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+  # ───────────────────────────────────────────────────────────────────────────
+  build-windows:
+    name: "🪟 Windows EXE"
+    needs: verify
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: PC
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "📦 Build-Abhängigkeiten"
+        run: pip install pyinstaller pyyaml customtkinter
+      - name: "⚙ PyInstaller"
+        run: pyinstaller --clean --noconfirm goauld_translator.spec
+      - name: "🧪 EXE-Smoke-Test (lädt Lexikon, Ergebnis landet im Log neben der EXE)"
+        run: |
+          Remove-Item dist\goauld_translator.log -ErrorAction SilentlyContinue
+          & .\dist\GoauldTranslator.exe --cli --dir de2goa --text "Die Welt ist ein Problem" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "EXE-Smoke-Test fehlgeschlagen ($LASTEXITCODE)" }
+          $log = Get-Content dist\goauld_translator.log -Raw
+          Write-Host $log
+          if ($log -notmatch "Ta'djer Kesen") { throw "EXE hat das Lexikon/Sprachpakete nicht geladen" }
+      - name: "📋 Umbenennen"
+        run: Rename-Item -Path "dist\GoauldTranslator.exe" -NewName "GoauldTranslator-${{ needs.verify.outputs.version }}-windows-x64.exe"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: PC/dist/GoauldTranslator-*.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  # ───────────────────────────────────────────────────────────────────────────
+  build-android:
+    name: "🤖 Android APK"
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: Android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "📦 Flet CLI"
+        run: |
+          python -m pip install --upgrade pip
+          pip install "flet[cli]==${FLET_VERSION}" pyyaml certifi
+          flet --version
+      - name: "🔐 Keystore (nur wenn Secrets gesetzt)"
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        if: env.KEYSTORE_B64 != ''
+        run: |
+          mkdir -p "$HOME/keystore"
+          echo "$KEYSTORE_B64" | base64 -d > "$HOME/keystore/release.jks"
+          echo "KEYSTORE_PATH=$HOME/keystore/release.jks" >> "$GITHUB_ENV"
+      - name: "⚙ flet build apk (unsigniert)"
+        if: env.KEYSTORE_PATH == ''
+        run: |
+          echo "::notice::Keine Keystore-Secrets gesetzt – APK wird mit Debug-Key signiert."
+          flet build apk --verbose
+      - name: "⚙ flet build apk (signiert)"
+        if: env.KEYSTORE_PATH != ''
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          flet build apk --verbose \
+            --android-signing-key-store "$KEYSTORE_PATH" \
+            --android-signing-key-store-password "$ANDROID_KEYSTORE_PASSWORD" \
+            --android-signing-key-alias "$ANDROID_KEY_ALIAS" \
+            --android-signing-key-alias-password "$ANDROID_KEY_PASSWORD"
+      - name: "📋 APK einsammeln und umbenennen"
+        run: |
+          set -e
+          mkdir -p out
+          apk=$(find build/apk -name '*.apk' -type f | head -n 1)
+          test -n "$apk" || { echo "::error::Keine APK unter build/apk gefunden"; ls -R build/apk || true; exit 1; }
+          cp "$apk" "out/GoauldTranslator-${{ needs.verify.outputs.version }}-android.apk"
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: Android/out/GoauldTranslator-*.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: "🪵 Build-Logs (bei Fehler)"
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-logs
+          path: |
+            Android/build/**/*.log
+            Android/build/flutter/.dart_tool/**/stderr.txt
+            Android/build/flutter/.dart_tool/**/stdout.txt
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ───────────────────────────────────────────────────────────────────────────
+  release:
+    name: "🚀 GitHub Release"
+    needs: [verify, build-windows, build-android]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: "🔏 SHA-256-Prüfsummen"
+        working-directory: release-assets
+        run: |
+          sha256sum GoauldTranslator-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: "📝 Release-Text"
+        id: notes
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          EXE="GoauldTranslator-${VERSION}-windows-x64.exe"
+          APK="GoauldTranslator-${VERSION}-android.apk"
+          {
+            echo "## ⬇️ Downloads"
+            echo
+            echo "| Plattform | Download | Hinweise |"
+            echo "|:--|:--|:--|"
+            echo "| 🪟 **Windows** (x64) | [${EXE}](${BASE}/${EXE}) | Portable EXE – einfach starten, keine Installation. Windows 10/11. |"
+            echo "| 🤖 **Android** (APK) | [${APK}](${BASE}/${APK}) | Android 8+ (arm64-v8a / x86_64). \"Unbekannte Quellen\" erlauben. |"
+            echo "| 🔏 Prüfsummen | [SHA256SUMS.txt](${BASE}/SHA256SUMS.txt) | \`sha256sum -c SHA256SUMS.txt\` |"
+            echo
+            echo "Beide Apps nutzen dieselbe Übersetzungs-Engine und dasselbe Vokabular (Stand v${VERSION})."
+            echo
+            echo "---"
+            echo
+            echo "*Jaffa, Kree!  —  SGC Xenolinguistics Division*"
+          } > release-notes.md
+          cat release-notes.md
+      - name: "📢 Release veröffentlichen"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "Goa'uld Translator v${{ needs.verify.outputs.version }}"
+          body_path: release-notes.md
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          files: |
+            release-assets/GoauldTranslator-*
+            release-assets/SHA256SUMS.txt

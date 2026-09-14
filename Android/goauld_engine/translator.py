@@ -18,7 +18,9 @@ SECONDARY_GOAULD_MAPS: dict[str, dict[str, list[str]]] = {"de": {}, "en": {}}
 _SOURCE_PRIORITY: dict[str, int] = {
     "Egyptian-Substrate": 1,
     "Goa_uld-Neologikum.md": 1,
+    "Goauld-Neologikum.md": 1,
     "Goa_uld-Fictionary.md": 2,
+    "Goauld-Fictionary.md": 2,
     "Fanon": 3,
     "Fanon/RPG": 4,
     "Gap-Fill": 5,
@@ -26,6 +28,8 @@ _SOURCE_PRIORITY: dict[str, int] = {
     "Kanon-ext": 7,
     "Goa_uld-Wörterbuch.md": 8,
     "Goa_uld-Dictionary.md": 8,
+    "Goauld-Woerterbuch.md": 8,
+    "Goauld-Dictionary.md": 8,
     "Kanon": 9,
     "SG1-Kanon": 10,
 }

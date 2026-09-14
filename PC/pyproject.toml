@@ -1,6 +1,6 @@
 [tool.ruff]
 line-length = 120
-target-version = "py313"
+target-version = "py311"
 exclude = [".git", ".venv", "build", "dist", "__pycache__"]
 
 [tool.ruff.lint]
@@ -10,8 +10,12 @@ ignore = [
 ]
 
 [tool.mypy]
-python_version = "3.14"
+python_version = "3.12"
 ignore_missing_imports = true
 check_untyped_defs = true
 warn_unused_ignores = false
 exclude = "(?x)(^build/|^dist/|^\\.venv/)"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

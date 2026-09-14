@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Goa'uld YAML lexicon loader.
+Goa'uld YAML lexicon loader (gemeinsam für PC und Android).
 
-Mobile version of the Windows loader: loads the base YAML plus optional
-``goauld_overrides.yaml`` overlay and expands it into the flat entries expected
-by SearchEngine/SentenceAnalyzer.
+Lädt das Basis-Lexikon ``goauld_lexicon.yaml`` plus die Overlays
+``goauld_overrides.yaml`` und alle Sprachpakete ``goauld_expansion_v*.yaml``
+(in numerischer Reihenfolge) und expandiert sie in die flache Eintragsliste,
+die SearchEngine/SentenceAnalyzer erwarten.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -24,23 +26,32 @@ log = logging.getLogger(__name__)
 # ──────────────────────────────────────────────────────────────────────────
 
 LEXICON_YAML_CANDIDATES = (
-    "goa_uld_lexicon.yaml",   # mobile/APK-safe primary name
-    "goauld_lexicon.yaml",    # Windows/source-compatible name
-    "goa_uld_lexicon.yml",
+    "goauld_lexicon.yaml",    # Name in shared/assets (PC + Android)
+    "goa_uld_lexicon.yaml",   # alter Android-Name
     "goauld_lexicon.yml",
+    "goa_uld_lexicon.yml",
 )
 
+# Kuratierte Korrekturen – werden vor den Sprachpaketen geladen.
 LEXICON_OVERLAY_CANDIDATES = (
     "goauld_overrides.yaml",
     "goauld_overrides.yml",
-    "goauld_expansion_v1.yaml",
-    "goauld_expansion_v2.yaml",
-    "goauld_expansion_v3.yaml",
-    "goauld_expansion_v4.yaml",
-    "goauld_expansion_v5.yaml",
-    "goauld_expansion_v6.yaml",
-    "goauld_expansion_v7.yaml",
 )
+
+# Sprachpakete: goauld_expansion_v1.yaml, v2, … – numerisch sortiert,
+# damit v10 nach v9 kommt. Neue Pakete brauchen keine Code-Änderung.
+EXPANSION_GLOB = "goauld_expansion_v*.yaml"
+_EXPANSION_NUM_RE = re.compile(r"_v(\d+)\.ya?ml$", re.IGNORECASE)
+
+
+def _expansion_sort_key(path: Path) -> tuple[int, str]:
+    m = _EXPANSION_NUM_RE.search(path.name)
+    return (int(m.group(1)) if m else 10**9, path.name.lower())
+
+
+def find_expansion_packs(directory: Path) -> list[Path]:
+    """Alle Sprachpakete eines Verzeichnisses in numerischer Reihenfolge."""
+    return sorted(Path(directory).glob(EXPANSION_GLOB), key=_expansion_sort_key)
 
 
 def find_lexicon_yaml(hint: Optional[str] = None,
@@ -81,11 +92,13 @@ def find_lexicon_yaml(hint: Optional[str] = None,
 def find_lexicon_overlays(yaml_path: str,
                           search_dirs: Optional[list] = None) -> list[str]:
     """
-    Locate optional YAML overlay files that carry runtime corrections.
+    Locate optional YAML overlay files that carry runtime corrections and
+    language packs.
 
-    The overlay is part of the runtime source of truth. It is used for curated
-    semantic/logical corrections and language-development entries without
-    hard-coding new gap-fills in Python code.
+    Reihenfolge: zuerst ``goauld_overrides.yaml``, danach alle
+    ``goauld_expansion_v*.yaml`` numerisch aufsteigend. Jeder Dateiname wird
+    nur einmal geladen – das erste Verzeichnis, das ihn enthält, gewinnt
+    (Verzeichnis des Basis-Lexikons zuerst).
     """
     dirs: list[Path] = [Path(yaml_path).resolve().parent]
     if search_dirs:
@@ -94,17 +107,19 @@ def find_lexicon_overlays(yaml_path: str,
     dirs.append(Path(__file__).parent)
 
     found: list[str] = []
-    seen: set[str] = set()
+    seen_names: set[str] = set()
     for d in dirs:
-        for name in LEXICON_OVERLAY_CANDIDATES:
-            p = Path(d) / name
+        candidates: list[Path] = [Path(d) / name for name in LEXICON_OVERLAY_CANDIDATES]
+        if Path(d).is_dir():
+            candidates += find_expansion_packs(Path(d))
+        for p in candidates:
             if not p.is_file():
                 continue
-            resolved = str(p.resolve())
-            if resolved in seen:
+            key = p.name.lower()
+            if key in seen_names:
                 continue
-            seen.add(resolved)
-            found.append(resolved)
+            seen_names.add(key)
+            found.append(str(p.resolve()))
     return found
 
 
@@ -321,4 +336,3 @@ if __name__ == "__main__":
         alts = sec_map.get(probe, [])
         alts_str = f"   (auch: {', '.join(alts[:3])})" if alts else ""
         print(f"  {probe!r:<14} → {hit!r}{alts_str}")
-        

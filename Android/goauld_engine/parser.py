@@ -8,17 +8,26 @@ from typing import Optional
 
 log = logging.getLogger(__name__)
 
-# Regex für rechteckige Tabellen-Trennzeichen (Apostroph-frei)
-_SKIP_FIRST = {"goa_uld", "goa'uld", "goa'uldsprache", "deutsch", "english", "wort", "bedeutung"}
-_SKIP_SECOND = {"bedeutung", "english", "deutsch", "goa_uld", "goa'uld", "goa'uldsprache", "wörterbuch"}
+# Kopfzellen, die keine Daten sind (Tabellen-Header) – Vereinigung aus PC- und
+# Android-Version, apostroph- und unterstrichtolerant.
+_SKIP_FIRST = {
+    "goa'uld", "goa_uld", "goauld", "goa'uldsprache", "phrase", "abydonian",
+    "deutsch", "english", "wort", "bedeutung",
+}
+_SKIP_SECOND = {
+    "meaning", "english", "translation", "compound analysis", "context", "notes",
+    "episode", "speaker", "source / episode", "bedeutung", "goa'uld", "goa_uld",
+    "goauld", "goa'uldsprache", "kontext", "kategorie", "deutsch", "wörterbuch",
+}
 
-# Regex für Deutsch→Goa'uld-Sektionserkennung (Apostroph und Unterstrich)
+# Überschriften, die umgekehrte Spalten signalisieren (Deutsch/English → Goa'uld).
+# Erkennt u. a.:
+#   "Deutsch → Goa'uld: Direktzuordnung (Neologikum)"
+#   "English → Goa'uld: Direct lookup"     "DE -> Goa_uld"     "EN => Goa'uld"
+# Erlaubte Pfeile: →, ->, -->, =>, "to"; Apostrophe: ' ’ ´ ` _
 _DE_GOA_SECTION_RE = re.compile(
-    r"(deutsch\s*→\s*goa_uld|deutsch\s*→\s*goa'uld|"
-    r"deutsch\s*=>\s*goa'uld|"
-    r"deutsch\s*\(?\s*goa'uld|deutsch\s*\(?\s*goa_uld|"
-    r"deutsch\s*to\s*goa'uld|deutsch\s*to\s*goa_uld|"
-    r"direct\s+lookup|direktzuordnung|neologikum.*direct)",
+    r"^\s*(?:deutsch|de|english|en)\s*(?:→|->|-->|=>|to)\s*goa['’´`_]?uld\b"
+    r"|direct\s+lookup|direktzuordnung",
     re.IGNORECASE,
 )
 
@@ -63,7 +72,7 @@ def parse_markdown_dictionary(filepath: str) -> list[dict]:
         # Track section headings
         if line.startswith("## ") or line.startswith("# "):
             current_section = line.lstrip("#").strip()
-            reversed_section = bool(_DE_GOA_SECTION_RE.match(current_section))
+            reversed_section = bool(_DE_GOA_SECTION_RE.search(current_section))
             continue
 
         # Only process table rows

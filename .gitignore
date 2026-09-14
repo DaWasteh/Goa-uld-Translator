@@ -1,0 +1,29 @@
+# ── Python ────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# ── Build-Artefakte (Releases werden von GitHub Actions gebaut) ───────────
+build/
+dist/
+*.log
+*.exe
+*.apk
+*.aab
+
+# ── Flet / Android ────────────────────────────────────────────────────────
+.flet/
+.home/
+*.jks
+*.keystore
+
+# ── IDE / lokale Notizen ──────────────────────────────────────────────────
+.idea/
+.vscode/
+plans/
+openspace_config.json

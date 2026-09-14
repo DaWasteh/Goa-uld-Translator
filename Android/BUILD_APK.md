@@ -23,29 +23,29 @@
 ## Projektstruktur (bereinigt)
 
 ```
-Goa'uld Translator Mobile/
+Android/
 ├── app/                    # Flet App-Modul (main.py, theme.py)
-├── goauld_engine/          # Engine-Modul (lexicon.py, yaml_loader.py, ...)
-├── assets/                 # Nur Assets: YAML-Lexicon + MD-Dateien
-│   ├── goa'uld_lexicon.yaml
-│   ├── Goa'uld-Dictionary.md
-│   ├── Goa'uld-Fictionary.md
-│   ├── Goa'uld-Neologikum.md
-│   └── Goa'uld-Wörterbuch.md
+├── goauld_engine/          # Kopie von ../shared/goauld_engine (nicht direkt ändern!)
+├── assets/                 # Kopie von ../shared/assets (YAML-Lexikon, Sprachpakete, MD-Dateien)
+│   ├── goauld_lexicon.yaml
+│   ├── Goauld-Dictionary.md
+│   ├── Goauld-Fictionary.md
+│   ├── Goauld-Neologikum.md
+│   └── Goauld-Woerterbuch.md
 ├── tests/                  # Tests
 ├── pyproject.toml          # Flet-Konfiguration mit Assets-Pfad
 └── BUILD_APK.md            # Diese Datei
 ```
 
-> **Wichtig:** Alle Daten-Dateien liegen NUR im `assets/`-Verzeichnis.
-> Duplikate im Root wurden entfernt.
+> **Wichtig:** `assets/` und `goauld_engine/` sind Kopien aus `../shared/`.
+> Änderungen dort vornehmen und `python ../tools/sync_shared.py` ausführen.
 
 ## Build-Schritte
 
 ### 1. Debug-APK (schnell, zum Testen)
 
 ```powershell
-cd "H:\LAB\Goa'uld Translator Mobile"
+cd "L:\GitHub\Goauld Translator\Android"
 flet build apk --arch arm64-v8a --clear-cache --verbose --yes
 ```
 
@@ -106,7 +106,7 @@ adaptive_icon_background = "#0a1628"
 #### Release-Build starten
 
 ```powershell
-cd "L:\GitHub\Goa'uld Translator Mobile"
+cd "L:\GitHub\Goauld Translator\Android"
 flet build apk --arch arm64-v8a --clear-cache --verbose --yes
 ```
 
@@ -186,7 +186,7 @@ flet build apk --arch arm64-v8a --clear-cache --verbose --yes
 
 ### "Lexicon nicht gefunden" / "No YAML file found"
 
-- `assets/goa'uld_lexicon.yaml` muss im APK enthalten sein
+- `assets/goauld_lexicon.yaml` muss im APK enthalten sein
 - Prüfen in [`pyproject.toml`](pyproject.toml:32):
   ```toml
   [tool.flet.assets]
@@ -226,8 +226,8 @@ cd build\apk
 
 # Prüfen ob assets enthalten sind:
 # assets/
-# assets/goa'uld_lexicon.yaml
-# assets/Goa'uld-Dictionary.md
+# assets/goauld_lexicon.yaml
+# assets/Goauld-Dictionary.md
 # ...
 ```
 

@@ -1,156 +1,139 @@
 # -*- coding: utf-8 -*-
-"""Auflösung von Asset-Pfaden für Lexicon-Dateien.
+"""Auflösung von Asset-Pfaden für die Lexikon-Dateien (PC und Android gemeinsam).
 
-Anders als die Desktop-Version lebt Mobile in einem Flet-App-Bundle.
-Die Funktion ``get_app_dir()`` löst den korrekten Lese-Pfad zu Assets auf,
-sowohl im Entwicklungsmodus (Source-Tree) als auch im gepackten APK.
+``get_app_dir()`` liefert das Verzeichnis, in dem YAML-Lexikon, Sprachpakete
+und Markdown-Wörterbücher gesucht werden. Reihenfolge:
+
+1. ``GOAULD_ASSETS_DIR`` bzw. ``FLET_ASSETS_DIR`` (Flet/Android setzt letzteres)
+2. PyInstaller (``sys.frozen``): ``<exe>/assets``, ``<exe>``, ``<_MEIPASS>/assets``, ``<_MEIPASS>``
+3. Dev-Modus: ``<app-root>/assets`` neben dem ``goauld_engine``-Paket
+4. Fallback: ``goauld_engine/`` bzw. der App-Root
 """
 
-import sys
+from __future__ import annotations
+
 import logging
 import os
+import sys
 from pathlib import Path
 from typing import Optional
 
 log = logging.getLogger(__name__)
 
-# MD-Kandidaten für EN- und DE-Dateien (Apostroph-frei für APK-Kompatibilität)
+# Markdown-Wörterbücher. Primär die ASCII-sicheren Namen aus shared/assets,
+# zusätzlich die alten Android-Namen (Goa_uld-…), damit ältere Bundles laufen.
 MD_CANDIDATES_EN = [
+    "Goauld-Dictionary.md",
+    "Goauld-Fictionary.md",
     "Goa_uld-Dictionary.md",
     "Goa_uld-Fictionary.md",
-    "Goa_uld-Neologikum.md",
 ]
 MD_CANDIDATES_DE = [
+    "Goauld-Woerterbuch.md",
+    "Goauld-Neologikum.md",
     "Goa_uld-Wörterbuch.md",
+    "Goa_uld-Neologikum.md",
 ]
+MD_CANDIDATES = MD_CANDIDATES_EN + MD_CANDIDATES_DE
+
+# Dateien, deren Existenz ein Asset-Verzeichnis kennzeichnet.
+_ASSET_MARKERS: tuple[str, ...] = (
+    "goauld_lexicon.yaml",
+    "goa_uld_lexicon.yaml",
+    "goauld_overrides.yaml",
+    "goauld_root_registry.yaml",
+    "GOAULD_GRAMMAR.md",
+    *MD_CANDIDATES,
+)
+
+
+def _has_assets(path: Path) -> bool:
+    return path.is_dir() and any((path / name).exists() for name in _ASSET_MARKERS)
 
 
 def get_app_dir() -> Path:
-    """Liefert das Verzeichnis, in dem Asset-Dateien gesucht werden.
-
-    Reihenfolge:
-    1. Wenn ``GOAULD_ASSETS_DIR`` ENV gesetzt ist und existiert: dort suchen (Flet-Mobile).
-    2. Wenn ``GOAULD_ASSETS_DIR`` gesetzt ist, aber das direkte Verzeichnis nicht existiert:
-       nach Asset-Dateien im ENV-Pfad und seinen Unterverzeichnissen suchen.
-    3. Wenn ``sys.frozen`` (PyInstaller-Desktop): neben der EXE.
-    4. Dev-Modus: Repo-Root / assets/-Unterordner.
-    5. Fallback: das Verzeichnis dieses Files (goauld_engine/).
-    """
-    # Alle relevanten Asset-Dateinamen (Apostroph-frei für APK-Kompatibilität)
-    _ASSET_NAMES = (
-        "goa_uld_lexicon.yaml",
-        "goauld_lexicon.yaml",
-        "goauld_overrides.yaml",
-        "goauld_root_registry.yaml",
-        "GOAULD_GRAMMAR.md",
-        "Goa_uld-Dictionary.md",
-        "Goa_uld-Wörterbuch.md",
-        "Goa_uld-Fictionary.md",
-        "Goa_uld-Neologikum.md",
-        "goauld_expansion_v1.yaml",
-        "goauld_expansion_v2.yaml",
-        "goauld_expansion_v3.yaml",
-        "goauld_expansion_v4.yaml",
-        "goauld_expansion_v5.yaml",
-        "goauld_expansion_v6.yaml"
-    )
-
-    # ── Flet-Mobile / Android: Flet sets FLET_ASSETS_DIR; GOAULD_ASSETS_DIR is a manual override.
+    """Liefert das Verzeichnis, in dem Asset-Dateien gesucht werden."""
+    # ── Flet-Mobile / Android oder manueller Override ────────────────────────
     env_dir = os.environ.get("GOAULD_ASSETS_DIR") or os.environ.get("FLET_ASSETS_DIR")
     if env_dir:
         p = Path(env_dir)
-        if p.exists() and p.is_dir():
-            # Direkter Pfad existiert — prüfe, ob Assets vorhanden sind
-            has_assets = any((p / n).exists() for n in _ASSET_NAMES)
-            if has_assets:
-                log.debug("get_app_dir: ENV asset dir exists with Assets: %s", p)
+        if p.is_dir():
+            if _has_assets(p):
+                log.debug("get_app_dir: ENV-Asset-Verzeichnis: %s", p)
                 return p
-            # Verzeichnis existiert, aber keine Assets direkt — suche rekursiv
-            log.debug("get_app_dir: ENV existiert, aber keine Assets direkt — suche rekursiv: %s", p)
-            for root, dirs, files in os.walk(str(p)):
-                for fname in _ASSET_NAMES:
-                    if fname in files:
-                        found = Path(root) / fname
-                        log.debug("get_app_dir: Asset-Datei gefunden in Unterordner: %s", found.parent)
-                        return found.parent
+            # Verzeichnis existiert, Assets liegen evtl. in einem Unterordner
+            for root, _dirs, files in os.walk(str(p)):
+                if any(name in files for name in _ASSET_MARKERS):
+                    found = Path(root)
+                    log.debug("get_app_dir: Assets im Unterordner gefunden: %s", found)
+                    return found
             log.warning("get_app_dir: ENV gesetzt (%s), aber keine Asset-Dateien gefunden", p)
             return p
+        log.warning("get_app_dir: ENV-Asset-Verzeichnis existiert nicht: %s", p)
 
-        # ENV ist gesetzt, aber der Pfad existiert gar nicht.
-        # Das kann passieren, wenn die ENV-Variable falsch gesetzt ist.
-        log.warning("get_app_dir: ENV asset dir is set, but path does not exist: %s", p)
-        # Fahre fort mit nächster Strategie (Dev-Modus)
-
-    # ── PyInstaller-Frozen ────────────────────────────────────────────────────
-    frozen = getattr(sys, "frozen", False)
-    if frozen:
+    # ── PyInstaller (Windows-EXE) ────────────────────────────────────────────
+    if getattr(sys, "frozen", False):
         exe_parent = Path(sys.executable).parent
-        log.debug("get_app_dir: sys.frozen=True, exe_parent=%s", exe_parent)
+        candidates = [exe_parent / "assets", exe_parent]
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates += [Path(meipass) / "assets", Path(meipass)]
+        for cand in candidates:
+            if _has_assets(cand):
+                log.debug("get_app_dir: frozen, Assets in %s", cand)
+                return cand
+        log.warning("get_app_dir: frozen, aber kein Asset-Verzeichnis gefunden (%s)", exe_parent)
         return exe_parent
 
-    # ── Dev-Modus: Repo-Root / assets/-Unterordner ───────────────────────────
-    repo_root = Path(__file__).resolve().parent.parent
-
-    # Wenn ein assets/-Unterordner existiert: bevorzugen
-    assets = repo_root / "assets"
-    if assets.exists() and assets.is_dir():
-        if any((assets / n).exists() for n in _ASSET_NAMES):
-            log.debug("get_app_dir: Dev-Modus, assets/-Verzeichnis gefunden: %s", assets)
-            return assets
-
-    # Fallback: goauld_engine/-Verzeichnis (falls YAML dort liegt)
+    # ── Dev-Modus: <app-root>/assets ─────────────────────────────────────────
     engine_dir = Path(__file__).resolve().parent
-    yaml_names = ("goa_uld_lexicon.yaml", "goauld_lexicon.yaml")
-    if any((engine_dir / n).exists() for n in yaml_names):
-        log.debug("get_app_dir: Fallback auf engine_dir: %s", engine_dir)
+    app_root = engine_dir.parent
+    assets = app_root / "assets"
+    if _has_assets(assets):
+        return assets
+    if _has_assets(engine_dir):
         return engine_dir
+    if _has_assets(app_root):
+        return app_root
 
-    # Letzter Fallback: repo_root (evtl. liegen Assets dort)
-    log.warning("get_app_dir: Kein Asset-Verzeichnis gefunden! Return repo_root=%s", repo_root)
-    return repo_root
+    log.warning("get_app_dir: Kein Asset-Verzeichnis gefunden! Fallback auf %s", app_root)
+    return app_root
 
 
 def _find_all(candidates: list[str], hint: Optional[str] = None) -> list[str]:
-    """Sucht ALLE vorhandenen Dateien aus einer Kandidatenliste.
-    Gibt eine nach Kandidaten-Reihenfolge sortierte Liste zurück; keine Duplikate.
-    """
+    """Sucht ALLE vorhandenen Dateien aus einer Kandidatenliste (ohne Duplikate)."""
     app_dir = get_app_dir()
-    meipass = getattr(sys, '_MEIPASS', None)
+    meipass = getattr(sys, "_MEIPASS", None)
     found: list[str] = []
     seen: set[str] = set()
 
-    # Optionaler Hint zuerst
     if hint and Path(hint).is_file():
         resolved = str(Path(hint).resolve())
-        if resolved not in seen:
-            seen.add(resolved)
-            found.append(str(hint))
+        seen.add(resolved)
+        found.append(str(hint))
 
     for name in candidates:
         search_paths = [
             app_dir / name,
             Path.cwd() / name,
-            Path.home() / name,
+            Path.cwd() / "assets" / name,
         ]
         if meipass:
-            search_paths.append(Path(meipass) / name)
+            search_paths += [Path(meipass) / "assets" / name, Path(meipass) / name]
         for p in search_paths:
             if p.is_file():
                 resolved = str(p.resolve())
                 if resolved not in seen:
                     seen.add(resolved)
                     found.append(str(p))
-                break  # nächster Kandidat — selber Name aus verschiedenen Dirs ist derselbe
+                break  # nächster Kandidat
 
     return found
 
 
 def find_md_files(hint_en: Optional[str] = None,
                   hint_de: Optional[str] = None) -> tuple[list[str], list[str]]:
-    """
-    Sucht ALLE EN- und DE-Wörterbuchdateien.
-    Gibt ([en_paths], [de_paths]) zurück — beide können leer sein.
-    """
+    """Sucht alle EN- und DE-Wörterbuchdateien. Gibt ([en_paths], [de_paths]) zurück."""
     en = _find_all(MD_CANDIDATES_EN, hint_en)
     de = _find_all(MD_CANDIDATES_DE, hint_de)
     return en, de

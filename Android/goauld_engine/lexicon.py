@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-Goa'uld lexicon loader — YAML-first with Markdown fallback.
+Goa'uld lexicon loader — YAML-first with Markdown fallback (PC + Android).
 
-This module replicates the ``_load_lexicon()`` function from the original
-``goa'uld_translator.py`` (lines 1250–1283) and adds the embedded
-gap-filling vocabulary (lines 1341–1403).
+``load_full_lexicon()`` lädt bevorzugt ``goauld_lexicon.yaml`` samt Overlays
+und Sprachpaketen; fehlt das YAML, werden die vier Markdown-Wörterbücher
+plus das eingebettete Gap-Fill-Vokabular geladen.
 
 Returns a ``LexiconResult`` dataclass that the rest of the engine consumes.
 """
@@ -20,6 +20,7 @@ from typing import Optional
 from .parser import parse_de_map_from_entries, parse_markdown_dictionary
 from .resources import find_md_files, get_app_dir
 from . import translator
+from .translator import normalize_lookup
 
 log = logging.getLogger(__name__)
 
@@ -193,6 +194,22 @@ def load_full_lexicon(
     )
 
 
+def _build_reverse_map_for_lang(entries: list[dict], lang: str) -> dict[str, str]:
+    """Best-effort Rückwärts-Map (Bedeutung → Goa'uld) für den Markdown-Fallback."""
+    ranked: dict[str, tuple[int, str]] = {}
+    for entry in entries:
+        if entry.get("lang") != lang:
+            continue
+        meaning = normalize_lookup(str(entry.get("meaning", "")))
+        goauld = str(entry.get("goauld", "")).strip()
+        if not meaning or not goauld:
+            continue
+        priority = int(entry.get("priority", 0) or 0)
+        if meaning not in ranked or priority > ranked[meaning][0]:
+            ranked[meaning] = (priority, goauld)
+    return {meaning: goauld for meaning, (_prio, goauld) in ranked.items()}
+
+
 def _load_mds(
     hint_en: Optional[str] = None,
     hint_de: Optional[str] = None,
@@ -258,7 +275,18 @@ def _load_mds(
     # Appended at the end so build_mapping (last-one-wins) picks them over MD.
     all_entries = all_entries + _GAP_FILL
 
+    # EN→Goa'uld-Map aus den englischen Einträgen (wie in der PC-Version)
+    translator.EN_GOAULD_MAP.update(_build_reverse_map_for_lang(all_entries, "en"))
+    translator.PRIMARY_GOAULD_MAPS = {
+        "de": translator.DE_GOAULD_MAP,
+        "en": translator.EN_GOAULD_MAP,
+    }
+
     if not all_entries:
         log.error("Kein Vokabular geladen — bitte Wörterbuch-Dateien prüfen.")
 
     return all_entries, found_paths
+
+
+# Öffentlicher Name für den reinen Markdown-Loader (z. B. ``--md`` in der PC-CLI).
+load_markdown_lexicon = _load_mds

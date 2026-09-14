@@ -237,9 +237,10 @@ class SentenceAnalyzer:
 
         # Satzsprache heuristisch bestimmen: Stopword-Tilgung folgt der
         # tatsächlichen Eingabesprache statt nur lang_pref (löst z. B.
-        # EN-Artikel "the" bei lang_pref="de" korrekt auf).
+        # EN-Artikel "the" bei lang_pref="de" korrekt auf). Bei Gleichstand
+        # gewinnt die vom Aufrufer gewählte Sprache.
         if direction == "de2goa":
-            lang_pref = detect_lang(text)
+            lang_pref = detect_lang(text, default=lang_pref)
 
         max_phrase = 6
         result: list[dict] = []

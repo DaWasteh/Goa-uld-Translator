@@ -64,5 +64,23 @@ def test_english_primary_map_is_used_directly() -> None:
 
 
 def test_planned_files_exist() -> None:
-    assert Path("GOAULD_GRAMMAR.md").is_file()
-    assert Path("goauld_root_registry.yaml").is_file()
+    assert vt.GRAMMAR_PATH.is_file()
+    assert vt.ROOT_REGISTRY_PATH.is_file()
+    assert (vt.ASSETS / "goauld_lexicon.yaml").is_file()
+
+
+def test_expansion_packs_are_loaded() -> None:
+    """Alle Sprachpakete goauld_expansion_v*.yaml müssen im Lexikon landen (v7: Welt → Ta'djer)."""
+    entries, paths, de_map, en_map, _sec_de, _sec_en = gt._load_lexicon()
+    packs = sorted(p.name for p in vt.ASSETS.glob("goauld_expansion_v*.yaml"))
+    assert len(packs) >= 7, packs
+    assert de_map.get("welt") == "Ta'djer"
+    assert en_map.get("world") == "Ta'djer"
+    assert len(entries) >= 9000
+
+
+def test_engine_version_matches_app_version() -> None:
+    assert gt.ENGINE_VERSION == gt.__version__
+    version_file = Path(__file__).resolve().parents[2] / "VERSION"
+    if version_file.is_file():
+        assert version_file.read_text(encoding="utf-8").strip() == gt.__version__

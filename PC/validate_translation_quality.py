@@ -1,21 +1,26 @@
 #!/usr/bin/env python3
-"""Regression validation for the Goa'uld translation-quality pipeline."""
+"""Regression validation for the Goa'uld translation-quality pipeline (PC app)."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-import goauld_translator as gt
-from yaml_loader import find_lexicon_yaml, load_lexicon_yaml
-
 ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import goauld_translator as gt  # noqa: E402
+from goauld_engine.yaml_loader import find_lexicon_yaml, load_lexicon_yaml  # noqa: E402
+
+ASSETS = ROOT / "assets"
 GOLDEN_PATH = ROOT / "tests" / "golden_translations.yaml"
-OVERLAY_PATH = ROOT / "goauld_overrides.yaml"
-GRAMMAR_PATH = ROOT / "GOAULD_GRAMMAR.md"
-ROOT_REGISTRY_PATH = ROOT / "goauld_root_registry.yaml"
+OVERLAY_PATH = ASSETS / "goauld_overrides.yaml"
+GRAMMAR_PATH = ASSETS / "GOAULD_GRAMMAR.md"
+ROOT_REGISTRY_PATH = ASSETS / "goauld_root_registry.yaml"
 
 
 def _load_analyzer() -> gt.SentenceAnalyzer:
@@ -33,9 +38,9 @@ def _translate(analyzer: gt.SentenceAnalyzer, case: dict[str, Any]) -> str:
 
 
 def validate_lexicon_maps() -> None:
-    yaml_path = find_lexicon_yaml()
+    yaml_path = find_lexicon_yaml(search_dirs=[ASSETS])
     if not yaml_path:
-        raise AssertionError("goauld_lexicon.yaml not found")
+        raise AssertionError("assets/goauld_lexicon.yaml not found")
 
     _entries, de_map, en_map, secondary_de, secondary_en = load_lexicon_yaml(yaml_path)
 

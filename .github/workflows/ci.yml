@@ -1,0 +1,109 @@
+# ╔══════════════════════════════════════════════════════════════════╗
+# ║   STARGATE — GOA'ULD LINGUISTIC INTERFACE  ·  Monorepo CI        ║
+# ╚══════════════════════════════════════════════════════════════════╝
+#
+#   push → main / develop, pull_request → main, manuell:
+#     1. consistency  – shared/ ↔ PC/ + Android/ synchron? Versionen gleich?
+#     2. pc           – Lint, CLI-Smoke-Tests, pytest (Ubuntu/Windows/macOS × Python)
+#     3. android      – Engine-Tests + Import-Smoke-Test der Flet-App
+#
+#   Releases (EXE + APK) baut .github/workflows/release.yml bei Tag-Push (v*).
+
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  PYTHONUTF8: "1"
+
+jobs:
+  # ───────────────────────────────────────────────────────────────────────────
+  consistency:
+    name: "🔁 shared/ ↔ PC/Android · Versionen"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: "Engine- und Asset-Kopien müssen shared/ entsprechen"
+        run: python tools/sync_shared.py --check
+      - name: "VERSION == PC == Android == Engine"
+        run: python tools/check_version.py
+
+  # ───────────────────────────────────────────────────────────────────────────
+  pc:
+    name: "🖥 PC · ${{ matrix.os }} · Python ${{ matrix.python-version }}"
+    needs: consistency
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        include:
+          - os: macos-latest
+            python-version: "3.14"
+    defaults:
+      run:
+        working-directory: PC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: "📦 Abhängigkeiten"
+        run: pip install pyyaml customtkinter pytest ruff
+      - name: "✅ ruff"
+        run: ruff check goauld_translator.py validate_translation_quality.py tests --select E,W,F --ignore E501,E402 --output-format=github
+      - name: "💬 Smoke: Goa'uld → DE"
+        run: python goauld_translator.py --cli --dir goa2de --text "Jaffa kree"
+      - name: "💬 Smoke: DE → Goa'uld (Sprachpaket v7)"
+        run: python goauld_translator.py --cli --dir de2goa --text "Die Welt ist ein Problem"
+      - name: "💬 Smoke: EN → Goa'uld"
+        run: python goauld_translator.py --cli --dir de2goa --lang en --text "You are a traitor"
+      - name: "🔄 Migrations-Skript startet"
+        run: python migrate_to_yaml.py --help
+      - name: "🐛 pytest"
+        run: python -m pytest tests -v --tb=short
+
+  # ───────────────────────────────────────────────────────────────────────────
+  android:
+    name: "🤖 Android · Engine-Tests"
+    needs: consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Android/requirements.txt
+      - name: "📦 Abhängigkeiten"
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: "🐛 pytest"
+        run: python -m pytest tests -v --tb=short
+      - name: "🔎 Import-Smoke-Test (ohne Flet-Fenster)"
+        env:
+          GOAULD_ASSETS_DIR: ${{ github.workspace }}/Android/assets
+        run: |
+          python -c "from goauld_engine import load_full_lexicon; lex = load_full_lexicon(); assert len(lex.entries) > 9000, len(lex.entries); print('engine OK:', len(lex.entries), 'Einträge')"
+          python -c "from app.main import main; print('app imports OK')"

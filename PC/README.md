@@ -1,5 +1,5 @@
 # Stargate — Goa'uld Linguistic Interface ⬡
-### Version 0.2.8
+### Version 1.1.0
 
 A bidirectional translator for the Goa'uld language from the Stargate franchise. This tool offers both an immersive graphical user interface (GUI) styled as an SGC command terminal and a Command-Line Interface (CLI).
 
@@ -7,23 +7,15 @@ The interface combines a structured YAML lexicon, four extensible Markdown dicti
 
 ---
 
-## 🆕 What's new in v0.2.6
+## 🆕 What's new in v1.1.0 — Monorepo release
 
-- **YAML lexicon as the primary data format** — The new `goauld_lexicon.yaml` consolidates all four dictionaries into a single structured source with **~5,850 entries**, priority tiers (`canon_series` → `fanon_derived`), per-sense `glosses.de/en` fields, and explicit source attribution. The four Markdown files remain as a full **fallback** — if the YAML is missing, the legacy MD loader kicks in automatically and the tool runs without any loss of functionality.
-
-- **"Also:" alternatives for polysemous terms** — When a German or English word maps to multiple Goa'uld translations (e.g. `warrior → Jaffa` with the alternative `mel'shak'tar`), the canonical choice is shown as the primary hit and any additional variants appear in a compact **`auch:`** line directly below it. The sentence analysis tab (`⊕ DEBRIEF`) now shows a dedicated **`AUCH`** block per token with up to five alternatives.
-
-- **Bilingual UI** — The direction buttons now consistently read **`DE/EN → Goa'uld`** and **`Goa'uld → DE/EN`** (previously just `DE`). The status bar and input placeholder have been aligned accordingly. The language toggle (🇩🇪 DE / 🇬🇧 EN) now decides which secondary map is consulted first for polysemous terms — with automatic fallback to the other language for loan words.
-
-- **Robustness in `.exe` bundles** — YAML and `yaml_loader.py` are now reliably loaded from `sys._MEIPASS` (PyInstaller `--onefile` extraction directory) **and** the directory next to the `.exe`. This supports both embedded deployment and an externally swappable YAML file without needing to rebuild.
-
-- **Bugfixes** —
-  - **Direction toggle** was never correctly matching its second label due to fragile whitespace-sensitive substring checks (masked by the hardcoded initial state); now handled via a robust arrow-split.
-  - **Indentation bug in `_browse_md`** broke the `GoauldApp` class as seen by the parser (cascading into 38+ Pylance errors) — fixed.
-  - **`log.warning()` before logger initialization** raised `NameError` if the YAML loader failed to import — now deferred until after `_setup_logging()`.
-  - **`tk.messagebox`** crashed in the GUI error fallback due to a missing explicit submodule import — fixed via `from tkinter import messagebox`.
-  - **`--cli` mode inside a `--noconsole` EXE** crashed on `print` because `sys.stdout is None` — guarded at the start of `run_cli()`.
-  - **Type annotations** tightened for Optional variables (now mypy-clean).
+- **One repository, one version for PC and Android.** The PC app now lives in `PC/`, the Android app in `Android/`; both share the translation engine and vocabulary from `shared/` (see the [root README](../README.md)).
+- **Shared engine `goauld_engine`.** The ~1,450 lines of engine code that used to be embedded in `goauld_translator.py` were replaced by the modular engine package that the Android app already used. The PC app got every improvement made there: sentence-level language detection, a much larger German/English lemmatizer (irregular verbs, prefix verbs, pronoun folding), punctuation-tolerant phrase matching and source-priority deduplication.
+- **Seven language packs.** `assets/goauld_expansion_v1.yaml` … `v7.yaml` (about 730 additional terms, e.g. *Welt → Ta'djer*, *Problem → Kesen*) are loaded automatically on top of the base lexicon and the overrides — **~10,000 flat entries** instead of ~10,000. New packs only need to be dropped into `assets/`.
+- **All data in `assets/`.** YAML lexicon, overrides, root registry, grammar and the four Markdown dictionaries moved from the repo root into `assets/`; the EXE embeds this folder and an `assets/` folder next to the EXE takes precedence.
+- **Language choice is respected.** With 🇬🇧 EN selected, ambiguous sentences such as *I can see* are no longer read as German (*See* = lake).
+- **GUI fix:** switching to the BRIEFING/DEBRIEF tab crashed with current customtkinter versions (tab names had drifted apart).
+- **Simpler EXE build:** `pyinstaller goauld_translator.spec`. Official builds are published by GitHub Actions for every `vX.Y.Z` tag together with the Android APK.
 
 ---
 
@@ -68,10 +60,12 @@ Make sure you have **Python 3** installed on your system.
 Clone the repository and install the required libraries:
 
 ```bash
-git clone https://github.com/DaWasteh/goauld-translator.git
-cd goauld-translator
+git clone https://github.com/DaWasteh/Goa-uld-Translator.git
+cd Goa-uld-Translator/PC
 pip install customtkinter pyyaml
 ```
+
+> **Ready-made Windows EXE:** see the [Releases page](https://github.com/DaWasteh/Goa-uld-Translator/releases) — no Python required.
 
 > **Note:** The script will attempt an automatic background installation if it detects that `customtkinter` is missing. If `pyyaml` is missing, the tool falls back to the Markdown loader automatically, with a corresponding warning in the log.
 
@@ -112,31 +106,21 @@ python goauld_translator.py --cli --dir goa2de --text "Jaffa kree"
 Distribute the script as a standalone Windows application using `pyinstaller`:
 
 ```powershell
-pip install pyinstaller pyyaml
-pyinstaller --noconsole --onefile `
-  --add-data "Goauld-Dictionary.md;." `
-  --add-data "Goauld-Woerterbuch.md;." `
-  --add-data "Goauld-Fictionary.md;." `
-  --add-data "Goauld-Neologikum.md;." `
-  --add-data "goauld_lexicon.yaml;." `
-  --add-data "yaml_loader.py;." `
-  --hidden-import yaml `
-  goauld_translator.py
+pip install pyinstaller pyyaml customtkinter
+pyinstaller goauld_translator.spec
 ```
 
-The finished `.exe` will be located inside the newly created `dist` folder.
+The finished `dist/GoauldTranslator.exe` embeds the whole `assets/` folder (YAML lexicon, language packs, Markdown dictionaries) and the shared engine.
 
-> **PowerShell note:** Line continuation uses backtick (`` ` ``), not caret (`^`). Adjust accordingly for Bash/CMD.
+> **Swappable vocabulary:** an `assets/` folder placed next to the EXE takes precedence over the embedded one — drop in an updated YAML or a new `goauld_expansion_v8.yaml` without rebuilding.
 
-> **If you hit a `PermissionError` during the build:** Make sure no old `goauld_translator.exe` is still running in the Task Manager, and that no Explorer window has the `dist` folder open. Running `Remove-Item -Recurse -Force .\build, .\dist` first clears any leftovers from previous builds.
-
-> **Swappable YAML:** The tool looks for `goauld_lexicon.yaml` both inside the `_MEIPASS` bundle **and** next to the `.exe`. This lets you ship an updated YAML without rebuilding the EXE — just drop the new file into the same directory.
+> **If you hit a `PermissionError` during the build:** make sure no old `GoauldTranslator.exe` is still running and that no Explorer window has the `dist` folder open. `Remove-Item -Recurse -Force .\build, .\dist` clears leftovers.
 
 ---
 
 ## 📚 Vocabulary & Data
 
-This project ships with a structured YAML lexicon alongside four Markdown dictionary files. On startup, `goauld_lexicon.yaml` is loaded preferentially (**~5,850 entries** with priority tiers and bilingual glosses); if the YAML is missing, the fallback loader parses all four Markdown files into a unified lexicon (**~3,463 entries, 3,244 after deduplication**).
+This project ships with a structured YAML lexicon alongside four Markdown dictionary files. On startup, `assets/goauld_lexicon.yaml` is loaded preferentially (**~10,000 entries** with priority tiers and bilingual glosses); if the YAML is missing, the fallback loader parses all four Markdown files into a unified lexicon (**~3,463 entries, 3,244 after deduplication**).
 
 ### Official Dictionaries
 
@@ -144,8 +128,8 @@ These two dictionaries document the canonical vocabulary attested across the Sta
 
 | File | Language | Description |
 |------|----------|-------------|
-| `Goauld-Dictionary.md` | English | Complete canonical Goa'uld vocabulary with etymologies, grammar notes, and episode sources |
-| `Goauld-Woerterbuch.md` | German | German-language counterpart of the canonical dictionary |
+| `assets/Goauld-Dictionary.md` | English | Complete canonical Goa'uld vocabulary with etymologies, grammar notes, and episode sources |
+| `assets/Goauld-Woerterbuch.md` | German | German-language counterpart of the canonical dictionary |
 
 > **Created by:** Claude Opus 4.6 Extended Research
 
@@ -157,8 +141,8 @@ These two dictionaries systematically extend the canonical vocabulary into areas
 
 | File | Language | Description |
 |------|----------|-------------|
-| `Goauld-Fictionary.md` | English | Swadesh foundation, semantic extensions, and modern concepts |
-| `Goauld-Neologikum.md` | German | German-language neologisms for modern and abstract vocabulary |
+| `assets/Goauld-Fictionary.md` | English | Swadesh foundation, semantic extensions, and modern concepts |
+| `assets/Goauld-Neologikum.md` | German | German-language neologisms for modern and abstract vocabulary |
 
 > **Created by:** Collaborative effort between **Google Gemini 3.1 Pro Deep Research** and **Claude Opus 4.6 Extended Research**
 
@@ -177,12 +161,14 @@ These two dictionaries systematically extend the canonical vocabulary into areas
 
 ## 🤝 Contributing
 
+> **Note:** engine (`goauld_engine/`) and vocabulary (`assets/`) are copies of `../shared/`. Edit them there and run `python ../tools/sync_shared.py` — CI rejects diverging copies.
+
 **Kree!** Want to expand the dictionary or improve the code? Pull requests are always welcome.
 
 - Add new vocabulary as a new table row in any Markdown file — the parser handles the rest.
 - For reverse mappings (German → Goa'uld), use a section with title `Deutsch → Goa'uld: Direktzuordnung` (or variants with suffixes).
 - Entries can carry language tags (`lang: "de"` / `lang: "en"`) for improved search scoring.
 - The fictional dictionaries follow strict canonical morphological rules — please maintain consistency with attested roots.
-- For structured YAML contributions: add new entries to `goauld_lexicon.yaml` with appropriate `tier` and `priority`; `yaml_loader.py` handles expansion.
+- For structured YAML contributions: add new entries to `goauld_lexicon.yaml` with appropriate `tier` and `priority`; `goauld_engine/yaml_loader.py` handles expansion.
 
 **Tek'ma'te.**

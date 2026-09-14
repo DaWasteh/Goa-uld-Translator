@@ -105,13 +105,15 @@ _EN_LANG_MARKERS: frozenset[str] = frozenset({
 })
 
 
-def detect_lang(text: str) -> str:
+def detect_lang(text: str, default: str = "de") -> str:
     """
     Leichte DE/EN-Heuristik auf Funktionswort- und Zeichenbasis.
 
     Löst Ambiguitäten wie DE-Artikel "die" vs. EN-Verb "die" oder
     DE-Auxiliar "hat" vs. EN-Nomen "hat" auf Satzebene statt Tokenebene.
-    Unentschieden → "de" (App-Kontext).
+    Unentschieden → ``default`` ("de" im App-Kontext; die PC-App übergibt
+    hier die vom Nutzer gewählte Sprache, damit z. B. "I can see" mit
+    EN-Auswahl nicht als deutsches "See" gelesen wird).
     """
     low = normalize_lookup(text)
     if any(ch in low for ch in "äöüß"):
@@ -119,7 +121,11 @@ def detect_lang(text: str) -> str:
     tokens = re.findall(r"[a-zà-ÿ']+", low)
     de_score = sum(1 for t in tokens if t in _DE_LANG_MARKERS)
     en_score = sum(1 for t in tokens if t in _EN_LANG_MARKERS)
-    return "en" if en_score > de_score else "de"
+    if en_score > de_score:
+        return "en"
+    if de_score > en_score:
+        return "de"
+    return "en" if default == "en" else "de"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
